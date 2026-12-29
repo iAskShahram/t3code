@@ -3,7 +3,9 @@ import {
   hiddenSettingsVisible,
   isHiddenSettingsPhrase,
 } from "@t3tools/client-runtime/hidden-settings";
+import { T3_CODE_DOCS_URL } from "@t3tools/client-runtime/help";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg, type Msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
@@ -25,7 +27,8 @@ import {
 } from "../../navigation/splitView.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
-import { environmentCatalog } from "../../state/environments.ts";
+import { openUrl } from "../../platform/native.ts";
+import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { GroupedRow, GroupedSection, SidebarList } from "../../ui/Grouped.tsx";
@@ -41,6 +44,8 @@ import { NAVIGATION_TAB_ICONS } from "./NavigationTabsScreen.tsx";
 import { selectedSettingsRowId } from "./selectedSettingsRow.ts";
 import { filterSettingsSections } from "./settingsSearch.ts";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
+import { startTriage } from "../triage/useStartTriage.ts";
+import { useTriageEnvironmentId } from "../triage/useTriageEnvironmentId.ts";
 
 type Navigation = StackNavigationProp<SettingsRoutes>;
 
@@ -101,6 +106,8 @@ function settingsSections(input: {
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
   readonly hiddenSettings: boolean;
+  readonly triageEnvironmentId: EnvironmentId | null;
+  readonly triageEnvironmentLabel: string | null;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
   const m = input.m;
@@ -583,6 +590,35 @@ function settingsSections(input: {
         },
       ],
     },
+    {
+      title: m(msg({ context: "settings section, docs and support" })`Help`),
+      rows: [
+        {
+          id: "docs",
+          icon: "book",
+          title: m(msg("Read the docs")),
+          terms: [
+            msg({ context: "settings search keyword" })`documentation`,
+            msg({ context: "settings search keyword" })`support`,
+          ],
+          open: () => openUrl(T3_CODE_DOCS_URL),
+        },
+        {
+          id: "triage",
+          icon: "stethoscope",
+          title: m(msg("Debug with your agent")),
+          ...(input.triageEnvironmentLabel === null
+            ? {}
+            : { detail: m(msg`On ${{ environment: input.triageEnvironmentLabel }}`) }),
+          terms: [
+            "triage",
+            msg({ context: "settings search keyword" })`report a bug`,
+            msg({ context: "settings search keyword" })`support`,
+          ],
+          open: () => void startTriage(input.triageEnvironmentId),
+        },
+      ],
+    },
   ];
 }
 
@@ -625,6 +661,14 @@ export function SettingsScreen() {
   const environmentCount = catalog.entries.size;
   const { noServerTargets, hasAgentFeedback } = environmentMenu;
   const hiddenSettings = hiddenSettingsVisible(preferences);
+  const triageEnvironmentId = useTriageEnvironmentId(null);
+  const triageEnvironmentLabel = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) =>
+      triageEnvironmentId === null
+        ? null
+        : (presentations.get(triageEnvironmentId)?.entry.target.label ?? null),
+  );
   const allSections = useMemo(
     () =>
       settingsSections({
@@ -635,6 +679,8 @@ export function SettingsScreen() {
         noServerTargets,
         hasAgentFeedback,
         hiddenSettings,
+        triageEnvironmentId,
+        triageEnvironmentLabel,
         m,
       }),
     [
@@ -645,6 +691,8 @@ export function SettingsScreen() {
       noServerTargets,
       hasAgentFeedback,
       hiddenSettings,
+      triageEnvironmentId,
+      triageEnvironmentLabel,
       m,
     ],
   );
